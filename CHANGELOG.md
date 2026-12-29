@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Needs Ruby 3.4 or later. Ruby 3.2 has reached the end of its life, and 3.3 does in March 2027.
+- Tested with the released SpinKick 0.2.0, which `SpinCycle::Kick` needs, and SpinJobs 0.4.0.
 
 ## 0.1.0 (2026-12-29)
 
