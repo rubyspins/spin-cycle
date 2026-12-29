@@ -2,22 +2,79 @@
 #
 # They describe what the code does, not what we would like it to do: a Spinel build with
 # `--rbs sig` trusts them and emits native code from them, so a wrong signature here is a
-# wrong program there. Keep them in step with lib/: bin/verify validates them with
-# `rbs -I sig validate` and builds the parity test with them under `--strict-rbs` and
-# `-DSP_RBS_CHECK`.
-#
-# A parameter the code checks itself stays typed for its callers, and the check stays in
-# the code: label still raises ArgumentError for nil, which every signed slot accepts.
+# wrong program there. Keep them in step with lib/: bin/verify validates them and builds
+# the tests with them under `--strict-rbs` and `-DSP_RBS_CHECK`.
 module SpinCycle
   VERSION: String
 
   # How many times the library body has run (1 once loaded, whatever the require order).
   def self.init_count: () -> Integer
 
-  # The name trimmed and upcased, with "!". Raises ArgumentError for nil or a blank name.
-  def self.label: (String name) -> String
+  class Error < StandardError
+  end
 
-  # The non-empty tags, trimmed, joined with separator. nil tags are skipped. Raises
-  # ArgumentError unless tags is an Array.
-  def self.join_tags: (Array[untyped] tags, ?String separator) -> String
+  class Busy < Error
+  end
+
+  # What a Scheduler needs from a store. add is false when the id is stored with another
+  # interval or anchor. take moves the next slot from seen and enqueues slot in one atomic
+  # step, and returns :enqueued, :duplicate or :lost. next_at and take raise Busy.
+  interface _Store
+    def now_ms: () -> Integer
+    def add: (Schedule schedule, Integer first) -> bool
+    def next_at: (String id) -> Integer
+    def take: (Schedule schedule, Integer seen, Integer slot) -> Symbol
+    def move: (String id, Integer slot) -> nil
+  end
+
+  class Schedule
+    attr_reader id: String
+    attr_reader every_ms: Integer
+    attr_reader anchor_ms: Integer
+    attr_reader handler: String
+    attr_reader payload: String
+
+    def initialize: (String id, Integer every_ms, Integer anchor_ms, String handler, String payload) -> void
+    def latest: (Integer now) -> Integer
+    def upcoming: (Integer now) -> Integer
+    def key: (Integer slot) -> String
+  end
+
+  class Scheduler
+    def initialize: (_Store store) -> void
+    def register: (String id, every_ms: Integer, handler: String, ?anchor_ms: Integer, ?payload: String) -> self
+    # Each schedule's outcome, a Symbol, by its id. Untyped, the form Spinel builds for it.
+    def tick: () -> Hash[untyped, untyped]
+    def next_at: (String id) -> Integer
+    def rewind: (String id) -> bool
+  end
+
+  # What Jobs calls on its connection, a Spinoff::Database.
+  interface _Database
+    def transaction: (?immediate: bool) { () -> untyped } -> untyped
+    def run: (String sql) -> nil
+    def single_value: (String sql, Array[untyped] binds) -> untyped
+    def write: (String sql, Array[untyped] binds) -> Integer
+  end
+
+  interface _Clock
+    def now_ms: () -> Integer
+  end
+
+  # What Jobs calls on its queue, a SpinJobs::Queue.
+  interface _JobQueue
+    def clock: () -> _Clock
+    def enqueue: (String key, String handler, String payload, ?run_at_ms: Integer?) -> Integer?
+  end
+
+  # The store for SpinJobs, from "spin_cycle/jobs". next_at and take raise Busy.
+  class Jobs
+    def self.install: (_Database db) -> nil
+    def initialize: (_Database db, _JobQueue queue) -> void
+    def now_ms: () -> Integer
+    def add: (Schedule schedule, Integer first) -> bool
+    def next_at: (String id) -> Integer
+    def take: (Schedule schedule, Integer seen, Integer slot) -> Symbol
+    def move: (String id, Integer slot) -> nil
+  end
 end

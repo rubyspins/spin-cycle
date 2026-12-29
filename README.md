@@ -1,127 +1,59 @@
-# spin-cycle
+# SpinCycle
 
-A minimal, dependency-free Ruby gem template that works on **CRuby** (via RubyGems and Bundler) and **Spinel** (via `spin` packages and native AOT compilation) from day one.
+Recurring jobs for [SpinJobs](https://github.com/rubyspins/spin-jobs), on CRuby and in native
+[Spinel](https://github.com/matz/spinel) binaries. One job per interval, whatever restarts or races.
 
-Built on top of upstream Spinel's library workflow (`spin new mylib --lib`) with RubyGems packaging, dual-spelling `Bundler.require` support, single-initialization checks, and cross-runtime parity verification.
+```ruby
+# Gemfile: gem "spin-cycle" and gem "spin-jobs"
+require "spin_cycle/jobs"
 
-## Quick start
+SpinCycle::Jobs.install(db)              # idempotent: from a migration or at boot
+queue = SpinJobs::Queue.new(db)          # on the same connection
+cycle = SpinCycle::Scheduler.new(SpinCycle::Jobs.new(db, queue))
+cycle.register("prune-cache", every_ms: 900_000, handler: "prune_cache")
 
-### Option A: Create a sibling gem locally
-
-```sh
-./bin/new-gem spin-slug          # Ruby Spins family name
-# or any independent name:
-./bin/new-gem my-library
+cycle.tick                               # enqueues what is due
 ```
 
-`bin/new-gem` creates a clean sibling directory (`../spin-slug`) without touching this template checkout, copying `.git`, or inheriting credentials.
+Call `tick` often, from a worker's loop or a timer, in any number of processes.
+[`examples/worker.rb`](examples/worker.rb) schedules and works in one process.
 
-### Option B: GitHub "Use this template"
+Slots are `anchor_ms + n * every_ms` in UTC epoch milliseconds; `anchor_ms` is 0 by default.
+`register` also takes a `payload:`. The job's key names its slot.
 
-After creating your repository from this template and cloning it locally, run the one-time in-place rename:
+## Guarantees
 
-```sh
-./bin/new-gem --in-place spin-slug
-```
+- **A slot is enqueued at most once.** The next slot is stored, and moves in the transaction that
+  enqueues the job. No process has to lead, and a crash leaves neither or both.
+- **Pruning finished jobs changes nothing.** The next slot isn't read from them.
+- **Downtime is made up with one job**, for the latest missed slot.
+- **The job runs at least once**, as every SpinJobs job. Make its handler idempotent.
 
-Then update the editable metadata in `spin-slug.gemspec`, `LICENSE`, and this `README.md`.
+`tick` returns each schedule's outcome: `:idle`, `:enqueued`, `:duplicate`, `:lost` (another process
+took the slot), `:busy` (the database was locked) or `:clock_behind`.
 
-### Verify both runtimes
+`:clock_behind` means that the next slot is more than an interval away, because the clock was set
+back or was wrong before. The schedule waits until then. `cycle.rewind(id)` makes it go on from now;
+a slot whose job was already pruned can then run again.
 
-```sh
-./bin/verify
-```
+## Limits
 
-To emit a machine-readable compatibility report (including gem version, source digest, compiler repository and full revision, target, platform, adapter, entry points, commands, separated `compile`/`load`/`behavior`/`unsupported_or_skipped` stages, and outcome):
+- A schedule's interval and anchor are fixed. To change them, use a new id.
+- If the workers stop while a scheduler runs, one job per slot waits for them.
+- Native builds need the Spinel that Road pins, as SpinJobs does.
+- Tested on SQLite. PostgreSQL is not tested yet, and SpinKick is not supported yet.
+- No cron expressions, time zones or dashboard.
 
-```sh
-./bin/verify --spinel-root /path/to/spinel --report build/compat-report.json
-./bin/compat-report check build/compat-report.json --compiler-repo ... --compiler-rev ...
-./bin/compat-report table build/compat-report.json
-```
-
-`bin/verify` exits nonzero if any tool is missing, compilation fails, or CRuby and Spinel disagree:
-
-1. Checks version agreement across `spin.toml`, `lib/spin_cycle/version.rb`, and `spin-cycle.gemspec`.
-2. Runs `ruby -Ilib test/spin_cycle_test.rb` and `spin test` against the committed `test/spin_cycle_test.expected` snapshot (never silently regenerating snapshots).
-3. Validates `sig/` with `rbs -I sig validate` and builds the same test with Spinel seeded from it (`--rbs sig --strict-rbs`, C compiled with `-DSP_RBS_CHECK`), against the same snapshot.
-4. Builds and installs the `.gem` into an isolated `GEM_HOME`/`GEM_PATH`, runs `bundle install --local` with a plain `Gemfile` (`gem "spin-cycle"`, no `require:` override), asserts `Bundler.require` defines the exact constant and version, and checks both require orders execute initialization exactly once, and checks the installed gem ships `sig/spin_cycle.rbs`.
-5. Scaffolds an independent sibling Spinel app (`spin new consumer && spin add spin-cycle --path ...`), tests each literal `require` spelling via `spin run`, and compares stdout and exit status against the installed CRuby gem.
-
-### Lint
-
-`bin/lint` checks the code with the shared rules of [spin-lint](https://github.com/rubyspins/spin-lint), and `bin/lint -a` fixes what it safely can.
-
-### Strict mode
-
-`bin/strict` checks the files that say `# strict: true`: nothing in them may fall back to dynamic execution unless `sig/` declares it or a comment gives the reason. It needs Spinel on `PATH`. The [rules](https://github.com/rubyspins/spin-lint#strict-mode) are in spin-lint. To leave strict mode out, remove the comments.
-
-## Package layout (one implementation)
-
-| File | Responsibility |
-| --- | --- |
-| `lib/spin_cycle.rb` | Canonical `SpinCycle` implementation |
-| `lib/spin_cycle/version.rb` | The version alone, so Bundler can read the gemspec before dependencies are installed |
-| `lib/spin-cycle.rb` | `require_relative "spin_cycle"` for plain `Bundler.require` |
-| `spin-cycle.rb` | `require_relative "lib/spin_cycle"` for `spin` package default `require "spin-cycle"` |
-| `spin_cycle.rb` | `require_relative "lib/spin_cycle"` for explicit native `require "spin_cycle"` |
-| `spin.toml` | Spinel package manifest (`[package]` name and version) |
-| `sig/spin_cycle.rbs` | Handwritten RBS signatures for the public API, shipped in the gem |
-| `spin-cycle.gemspec` | RubyGems package specification (works before first git commit) |
-| `test/spin_cycle_test.rb` | Pure Spinel-compilable parity test (CRuby-only tooling stays in `bin/verify`) |
-
-For single-word gem names without hyphens (for example `mylib`), `bin/new-gem` omits the redundant hyphenated forwarding files automatically.
-
-## Type signatures (RBS)
-
-Every gem made from this template ships handwritten RBS signatures for its public API in `sig/spin_cycle.rbs` (`bin/new-gem` renames it with the gem). Editors and type checkers that read RBS pick them up from the installed gem, and `bin/verify` needs the `rbs` gem (`gem install rbs`) to validate them.
-
-Spinel can take them too, with `--rbs`. It trusts a signature and emits native code from it, so a wrong signature is a wrong native program. Build with `--strict-rbs`: it refuses a build where the code contradicts a signature or silently drops one, which a plain `--rbs` build ignores. `-DSP_RBS_CHECK` in the C flags also aborts when a value reaches a signed slot with another type at run time. `bin/verify` builds the parity test that way:
+## Verify
 
 ```sh
-spinel --strict-require --rbs sig --strict-rbs --cc="cc -DSP_RBS_CHECK" -I lib test/spin_cycle_test.rb -o build/test/spin_cycle_test_rbs
+# spin and spinel on PATH: the Spinel that Road pins, as spin-jobs needs
+bin/verify       # the gem and its slot rules
+bin/strict
+bin/check_jobs   # the SpinJobs store on SQLite, CRuby and native
+bin/lint
 ```
-
-Conventions, from the Ruby Spins gems that adopted RBS:
-
-- Write the signature from the code, and change both together. Keep the run-time checks in the code: a signed build still passes nil and values whose type is known only at run time.
-- In Spinel, `untyped` (and a union such as `:a | :b`) pins a slot to a boxed value. An interface (`_Database`) or a generic method (`[T]`) is left to Spinel's own inference. Describe a dependency without signatures by an interface of the methods you call.
-- Where `--strict-rbs` refuses a value that comes out of an untyped source (a database row, a header), convert it at the source (`.to_i`) when the value stays the same, or declare the slot `untyped`.
-- `spinel_rbs_extract sig` prints the seed each signature becomes.
-
-## Compatibility & tested revisions
-
-Report only verified combinations here. Distinguish upstream `matz/spinel` releases from fork builds.
-
-| Runtime | Revision / tag | OS & arch | Compiler | Verified checks |
-| --- | --- | --- | --- | --- |
-| CRuby | `4.0.10` (`a704b7cd95`) | macOS arm64 | — | Direct test, isolated gem install, `Bundler.require`, dual-order load |
-| Spinel (fork pin) | `2026.11.29+5440` (`2cee0d012074`) | macOS arm64 | Apple clang 17.0.0 | `spin test`, sibling `--path` and `--git` consumer apps |
-| Spinel (upstream release) | `2026.12.22.1` (`955e161b4b8b`) | Linux amd64, macOS arm64 | System `cc` | Configured in `.spinel-version` (verified in CI) |
-
-### Upstream Spinel references (pinned to `2026.12.22.1`)
-
-- [Library workflow (`docs/spin.md`)](https://github.com/matz/spinel/blob/955e161b4b8b7ddd0b366c81505caae6a6588631/docs/spin.md#starting-a-library)
-- [Limitations (`docs/limitations.md`)](https://github.com/matz/spinel/blob/955e161b4b8b7ddd0b366c81505caae6a6588631/docs/limitations.md)
-- [`require` resolution (`docs/require.md`)](https://github.com/matz/spinel/blob/955e161b4b8b7ddd0b366c81505caae6a6588631/docs/require.md)
-- [Upstream contribution guidance (`CONTRIBUTING.md`)](https://github.com/matz/spinel/blob/955e161b4b8b7ddd0b366c81505caae6a6588631/CONTRIBUTING.md)
-
-### Known gaps
-
-- `spin` resolves package root requires relative to the package root, while RubyGems/Bundler resolves from `lib/`. Keeping the thin root and `lib/` forwarding files bridges both worlds with one implementation.
-- Dynamic `require` expressions and runtime `$LOAD_PATH` mutations are unsupported under Spinel AOT (`--strict-require` / `spin build`); keep every `require` literal.
-- Publishing to `spin-index` stays manual.
-
-## Releasing
-
-Pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`: it pushes the gem to RubyGems and creates the GitHub release from `CHANGELOG.md`, so the two never drift.
-
-Before the first release:
-
-1. Add a [pending trusted publisher](https://rubygems.org/profile/oidc/pending_trusted_publishers) for the gem: this repository, workflow `release.yml`, no environment.
-2. Set the repository variable `RUBYGEMS_OWNER` to the account ID that page shows: `gh variable set RUBYGEMS_OWNER --body ID`. RubyGems refuses to create a gem without it.
-3. Set the repository's topics on GitHub, so people can find it: `ruby`, `spinel` and two or three words for what the gem does, for example `gh repo edit --add-topic ruby,spinel,cache`.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT

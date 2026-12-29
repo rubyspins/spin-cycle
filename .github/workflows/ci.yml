@@ -60,10 +60,12 @@ jobs:
           [ ! -x ./bin/compat-report-test ] || ./bin/compat-report-test
           ./bin/verify --index
 
-      - name: Check strict mode
+      - name: Check strict mode and the SpinJobs store
         run: |
+          [ "$RUNNER_OS" != Linux ] || { sudo apt-get update && sudo apt-get install -y libsqlite3-dev; }
           bundle install --quiet
           bin/strict
+          bin/check_jobs
 
   upstream-master:
     name: Track upstream matz/spinel master (non-blocking)

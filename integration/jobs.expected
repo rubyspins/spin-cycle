@@ -1,0 +1,15 @@
+its slot: enqueued spin-cycle:prune:1800000000000
+same schedule in another process: accepted
+another interval: schedule prune is stored with another interval or anchor
+pruned: 1 left=0
+after a restart: idle jobs=0
+the next slot: enqueued 1
+another process: enqueued, the stalled one: lost
+slots later: lost next=4 slots=0,3
+crashed: exit=9 jobs=0 next=0
+the next tick: enqueued 0
+locked, nothing due, then due: idle,busy
+unlocked: enqueued 0
+two processes, one winner per slot: 60/60
+every slot once: true
+a worker died: jobs=1 done runs=2 effects=1

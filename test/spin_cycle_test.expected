@@ -1,9 +1,19 @@
 version=0.1.0
 init_count=1
-ascii=RUBY!
-trimmed=SPINEL!
-unicode=ルビー RUBY!
-tags=ruby · ルビー · native
-empty_tags=
-blank_error=name must not be blank
-nil_error=name must be a non-empty String
+early, on time, again: idle,enqueued,idle
+a late tick does not shift the slot after it: enqueued,idle,enqueued
+after 1000 slots of downtime: enqueued,idle
+slots: 0,1,2,1002
+key: spin-cycle:prune:1800000000000
+a small step back, then on: enqueued,clock_behind,idle,enqueued
+a jump, corrected: enqueued,clock_behind,clock_behind
+rewound: true enqueued,idle
+rewound to a slot already enqueued: true duplicate
+slots: 0,1,100001,2
+rewind of an unknown id: false
+locked, then not: busy,enqueued
+first slots follow the anchor: 60000,5
+twice: ArgumentError: schedule past is already registered
+no interval: ArgumentError: every_ms must be at least 1
+another interval: SpinCycle::Error: schedule past is stored with another interval or anchor
+another handler: accepted
