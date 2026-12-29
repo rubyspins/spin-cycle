@@ -54,7 +54,7 @@ SpinKick's `ConnectionError` when Redis can't be reached. Ticking again after th
 - If the workers stop while a scheduler runs, one job per slot waits for them.
 - Native builds need the Spinel that Road pins, as SpinJobs does.
 - Needs a SpinKick with `Queue#enqueue_if`, which 0.1.2 doesn't have.
-- Tested on SQLite and Redis 8. PostgreSQL is not tested yet.
+- Tested on SQLite, PostgreSQL 16 and Redis 8. PostgreSQL needs spin-off 0.12 or later.
 - No cron expressions, time zones or dashboard.
 
 ## Verify
@@ -63,7 +63,7 @@ SpinKick's `ConnectionError` when Redis can't be reached. Ticking again after th
 # spin and spinel on PATH: the Spinel that Road pins, as spin-jobs needs
 bin/verify       # the gem and its slot rules
 bin/strict
-bin/check_stores # SQLite and Redis (redis-server on PATH), CRuby and native
+bin/check_stores # SQLite, PostgreSQL and Redis (pg_config and redis-server on PATH), CRuby and native
 bin/lint
 ```
 

@@ -62,8 +62,8 @@ jobs:
 
       - name: Check strict mode and the stores
         run: |
-          [ "$RUNNER_OS" != Linux ] || { sudo apt-get update && sudo apt-get install -y libsqlite3-dev redis-server; }
-          [ "$RUNNER_OS" = Linux ] || brew install redis
+          [ "$RUNNER_OS" != Linux ] || { sudo apt-get update && sudo apt-get install -y libsqlite3-dev libpq-dev postgresql redis-server; }
+          [ "$RUNNER_OS" = Linux ] || { brew install redis postgresql@16; PATH=$(brew --prefix postgresql@16)/bin:$PATH; }
           bundle install --quiet
           bin/strict
           bin/check_stores
