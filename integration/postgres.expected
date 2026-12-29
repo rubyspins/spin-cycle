@@ -1,0 +1,7 @@
+crashed: exit=9 jobs=0 next=0
+the next tick, and again: enqueued,idle jobs=1
+the second of two overlapping transactions: lost
+its jobs: 0
+two processes, one winner per slot: 100/100
+one job per slot: true next=100
+installs at the same time: 40/40
