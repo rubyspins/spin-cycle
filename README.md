@@ -53,7 +53,7 @@ SpinKick's `ConnectionError` when Redis can't be reached. Ticking again after th
 - A schedule's interval and anchor are fixed. To change them, use a new id.
 - If the workers stop while a scheduler runs, one job per slot waits for them.
 - Native builds need the Spinel that Road pins, as SpinJobs does.
-- Needs a SpinKick with `Queue#enqueue_if`, which 0.1.2 doesn't have.
+- Needs SpinKick 0.2.0 or later.
 - Tested on SQLite, PostgreSQL 16 and Redis 8. PostgreSQL needs spin-off 0.12 or later.
 - No cron expressions, time zones or dashboard.
 
