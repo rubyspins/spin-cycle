@@ -4,7 +4,7 @@ Gem::Specification.new do |spec|
   spec.name = "spin-cycle"
   spec.version = SpinCycle::VERSION
   spec.authors = ["SpinCycle contributors"]
-  spec.summary = "Recurring jobs for SpinJobs, on CRuby and Spinel"
+  spec.summary = "Recurring jobs for SpinJobs and SpinKick, on CRuby and Spinel"
   spec.description = "Enqueues one job per fixed interval from any number of processes, across " \
                      "restarts, pruning and downtime. Compiles natively with Spinel."
   spec.license = "MIT"

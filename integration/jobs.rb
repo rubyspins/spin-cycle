@@ -1,4 +1,4 @@
-# SpinCycle::Jobs on SQLite, the same on CRuby and as a native binary (bin/check_jobs compares
+# SpinCycle::Jobs on SQLite, the same on CRuby and as a native binary (bin/check_stores compares
 # both with jobs.expected). A manual clock drives time; processes are ordered with pipes.
 # The argument is a prefix for the names of its database files.
 require "spin_cycle/jobs"

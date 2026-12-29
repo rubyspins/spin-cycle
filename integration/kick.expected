@@ -1,0 +1,14 @@
+early, on time, again: idle,enqueued,idle
+its job: spin-cycle:prune:1800000000000 prune
+same schedule in another process: accepted
+another interval: schedule prune is stored with another interval or anchor
+first tick: enqueued
+after a restart: idle waiting=0
+after 1000 slots: enqueued,idle waiting=1 next=1001
+another process: enqueued, the stalled one: lost waiting=1
+a jump, corrected: clock_behind
+rewound: true enqueued
+rewound to a slot already enqueued: duplicate waiting=2
+Redis lost its data: schedule prune is no longer stored: register it again
+two processes, one winner per slot: 60/60
+one job per slot: true next=60

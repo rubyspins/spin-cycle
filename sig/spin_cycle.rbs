@@ -77,4 +77,28 @@ module SpinCycle
     def take: (Schedule schedule, Integer seen, Integer slot) -> Symbol
     def move: (String id, Integer slot) -> nil
   end
+
+  # What Kick calls on its Redis client, a SpinKick::RedisClient.
+  interface _Redis
+    def call: (*untyped args) -> untyped
+  end
+
+  # What Kick calls on its queue, a SpinKick::Queue.
+  interface _KickQueue
+    def clock: () -> _Clock
+    def namespace: () -> String
+    def redis: () -> _Redis
+    def enqueue_if: (String marker, String from, String to, String key, String handler, String payload,
+                     ?run_at_ms: Integer?) -> untyped
+  end
+
+  # The store for SpinKick, from "spin_cycle/kick".
+  class Kick
+    def initialize: (_KickQueue queue) -> void
+    def now_ms: () -> Integer
+    def add: (Schedule schedule, Integer first) -> bool
+    def next_at: (String id) -> Integer
+    def take: (Schedule schedule, Integer seen, Integer slot) -> Symbol
+    def move: (String id, Integer slot) -> nil
+  end
 end

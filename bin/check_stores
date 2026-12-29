@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# bin/check_stores: integration/jobs.rb on SQLite and integration/kick.rb on a Redis of its own, on
+# CRuby and as two native builds, without signatures and with sig/ enforced. Each is compared with
+# its .expected file.
+#
+# Needs spinel and redis-server on PATH. JOBS_LIB, SPINOFF_LIB and KICK_LIB: other lib directories
+# than the bundled gems'.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+JOBS_LIB=${JOBS_LIB:-$(bundle show spin-jobs)/lib}
+SPINOFF_LIB=${SPINOFF_LIB:-$(bundle show spin-off)/lib}
+KICK_LIB=${KICK_LIB:-$(bundle show spin-kick)/lib}
+export LANG="${LANG:-en_US.UTF-8}"
+mkdir -p build
+data=$(mktemp -d)
+port=$(ruby -rsocket -e 'puts TCPServer.open("127.0.0.1", 0) { |socket| socket.addr[1] }')
+redis-server --bind 127.0.0.1 --port "$port" --save "" --dir "$data" > "$data/redis.log" 2>&1 &
+redis=$!
+trap 'kill "$redis"; wait "$redis" || true; rm -rf "$data"' EXIT
+until (exec 3<> "/dev/tcp/127.0.0.1/$port") 2> /dev/null; do
+  kill -0 "$redis" || { cat "$data/redis.log"; exit 1; }
+  sleep 0.1
+done
+
+check() { # store build command...
+  local store=$1 build=$2 args
+  shift 2
+  args=("$data/$build")
+  [ "$store" = jobs ] || args=("redis://127.0.0.1:$port/0" "$build")
+  "$@" "${args[@]}" | diff "integration/$store.expected" -
+  echo "PASS $store ($build)"
+}
+
+native() { # store build spinel-flags...
+  local store=$1 build=$2
+  shift 2
+  spinel --strict-require "$@" "${libs[@]}" "integration/$store.rb" -o "build/$store-$build" > "build/$store-$build.log" 2>&1 ||
+    { cat "build/$store-$build.log"; return 1; }
+  check "$store" "$build" "build/$store-$build"
+}
+
+for store in jobs kick; do
+  libs=(-I lib -I "$JOBS_LIB" -I "$SPINOFF_LIB")
+  [ "$store" = jobs ] || libs=(-I lib -I "$KICK_LIB")
+  check "$store" ruby ruby --enable-frozen-string-literal "${libs[@]}" "integration/$store.rb"
+  native "$store" unsigned --no-inline-rbs &
+  unsigned=$!
+  native "$store" signed --rbs sig --strict-rbs "--cc=${CC:-cc} -DSP_RBS_CHECK"
+  wait "$unsigned"
+done

@@ -39,7 +39,11 @@ module SpinCycle
 
     # A plain read: an idle tick takes no write lock.
     def next_at(id)
-      @db.single_value("SELECT next_at FROM spin_cycle_schedules WHERE id = ?", [id]).to_i # strict: allow a database value
+      stored = @db.single_value("SELECT next_at FROM spin_cycle_schedules WHERE id = ?", [id])
+      gone = stored.nil? # strict: allow a database value
+      raise Error, "schedule #{id} is no longer stored: register it again" if gone
+
+      stored.to_i # strict: allow a database value
     rescue Spinoff::DatabaseBusy
       raise Busy, "the database is locked"
     end

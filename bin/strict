@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
 # bin/strict [option...]: refuses dynamic execution in the files that say "# strict: true" (github.com/rubyspins/spin-lint).
 cd "$(dirname "$0")/.." || exit
-jobs=$(bundle show spin-jobs) && off=$(bundle show spin-off) || exit
-exec bundle exec spin-strict "$@" test/spin_cycle_test.rb examples/worker.rb -- -I "$jobs/lib" -I "$off/lib"
+jobs=$(bundle show spin-jobs) && off=$(bundle show spin-off) && kick=$(bundle show spin-kick) || exit
+exec bundle exec spin-strict "$@" test/spin_cycle_test.rb examples/worker.rb integration/kick.rb -- -I "$jobs/lib" -I "$off/lib" -I "$kick/lib"

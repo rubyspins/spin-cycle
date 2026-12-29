@@ -44,7 +44,7 @@ module SpinCycle
     def key(slot) = "spin-cycle:#{@id}:#{slot}"
   end
 
-  # Enqueues what is due on a store: SpinCycle::Jobs, or any object with its methods.
+  # Enqueues what is due on a store: SpinCycle::Jobs, SpinCycle::Kick, or any object with its methods.
   class Scheduler
     def initialize(store)
       @store = store

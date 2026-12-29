@@ -2,9 +2,10 @@ source "https://rubygems.org"
 
 gemspec
 
-# The store for SpinJobs, in integration/ and bin/strict
+# The queues, for integration/ and bin/strict
 group :test do
   gem "spin-jobs", "~> 0.3.4"
+  gem "spin-kick", git: "https://github.com/rubyspins/spin-kick.git", branch: "feat/enqueue-if" # until its release
   gem "spin-off", "~> 0.14"
   gem "sqlite3", "~> 2.0"
 end

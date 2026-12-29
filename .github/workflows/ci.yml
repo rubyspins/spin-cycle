@@ -60,12 +60,13 @@ jobs:
           [ ! -x ./bin/compat-report-test ] || ./bin/compat-report-test
           ./bin/verify --index
 
-      - name: Check strict mode and the SpinJobs store
+      - name: Check strict mode and the stores
         run: |
-          [ "$RUNNER_OS" != Linux ] || { sudo apt-get update && sudo apt-get install -y libsqlite3-dev; }
+          [ "$RUNNER_OS" != Linux ] || { sudo apt-get update && sudo apt-get install -y libsqlite3-dev redis-server; }
+          [ "$RUNNER_OS" = Linux ] || brew install redis
           bundle install --quiet
           bin/strict
-          bin/check_jobs
+          bin/check_stores
 
   upstream-master:
     name: Track upstream matz/spinel master (non-blocking)
