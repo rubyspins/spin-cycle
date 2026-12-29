@@ -8,16 +8,20 @@ module SpinCycle
   # Keeps the schedules of a SpinJobs queue in a table of the same database. db is the
   # queue's own connection, so the job and the move commit together.
   class Jobs
-    # Creates the table when missing: from a migration or at boot.
+    # Creates the table when missing: from a migration or at boot. The lock is for PostgreSQL,
+    # where two processes can both find it missing and one of them then fails.
     def self.install(db)
-      db.run(<<~SQL)
-        CREATE TABLE IF NOT EXISTS spin_cycle_schedules (
-          id TEXT PRIMARY KEY,
-          every_ms BIGINT NOT NULL,
-          anchor_ms BIGINT NOT NULL,
-          next_at BIGINT NOT NULL
-        )
-      SQL
+      db.transaction(immediate: true) do
+        db.advisory_lock("spin_cycle.install")
+        db.run(<<~SQL)
+          CREATE TABLE IF NOT EXISTS spin_cycle_schedules (
+            id TEXT PRIMARY KEY,
+            every_ms BIGINT NOT NULL,
+            anchor_ms BIGINT NOT NULL,
+            next_at BIGINT NOT NULL
+          )
+        SQL
+      end
       nil
     end
 

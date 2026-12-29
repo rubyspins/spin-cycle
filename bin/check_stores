@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# bin/check_stores: integration/jobs.rb on SQLite and integration/kick.rb on a Redis of its own, on
-# CRuby and as two native builds, without signatures and with sig/ enforced. Each is compared with
-# its .expected file.
+# bin/check_stores: integration/jobs.rb on SQLite, postgres.rb and kick.rb on a PostgreSQL and a
+# Redis of their own, on CRuby and as two native builds, without signatures and with sig/ enforced.
+# Each is compared with its .expected file.
 #
-# Needs spinel and redis-server on PATH. JOBS_LIB, SPINOFF_LIB and KICK_LIB: other lib directories
-# than the bundled gems'.
+# Needs spinel, redis-server and PostgreSQL's pg_config on PATH. JOBS_LIB, SPINOFF_LIB and KICK_LIB:
+# other lib directories than the bundled gems'.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 JOBS_LIB=${JOBS_LIB:-$(bundle show spin-jobs)/lib}
@@ -13,20 +13,47 @@ KICK_LIB=${KICK_LIB:-$(bundle show spin-kick)/lib}
 export LANG="${LANG:-en_US.UTF-8}"
 mkdir -p build
 data=$(mktemp -d)
-port=$(ruby -rsocket -e 'puts TCPServer.open("127.0.0.1", 0) { |socket| socket.addr[1] }')
+free_port() { ruby -rsocket -e 'puts TCPServer.open("127.0.0.1", 0) { |socket| socket.addr[1] }'; }
+port=$(free_port)
 redis-server --bind 127.0.0.1 --port "$port" --save "" --dir "$data" > "$data/redis.log" 2>&1 &
 redis=$!
-trap 'kill "$redis"; wait "$redis" || true; rm -rf "$data"' EXIT
+pg_bin=$(pg_config --bindir)
+LIBRARY_PATH=$(pg_config --libdir)${LIBRARY_PATH:+:$LIBRARY_PATH}
+export LIBRARY_PATH
+stop() {
+  kill "$redis"
+  wait "$redis" || true
+  [ ! -f "$data/pg/postmaster.pid" ] || "$pg_bin/pg_ctl" -D "$data/pg" -m immediate -w stop > /dev/null
+  rm -rf "$data"
+}
+trap stop EXIT
 until (exec 3<> "/dev/tcp/127.0.0.1/$port") 2> /dev/null; do
   kill -0 "$redis" || { cat "$data/redis.log"; exit 1; }
   sleep 0.1
 done
 
+postgres_url() { # starts a server of its own, as the test drops its tables
+  local dir=$data/pg pg_port
+  pg_port=$(free_port)
+  "$pg_bin/initdb" -D "$dir" --auth=trust --username=cycle --no-locale --encoding=UTF8 > "$data/pg.log" 2>&1 &&
+    "$pg_bin/pg_ctl" -D "$dir" -l "$data/pg.log" -w start > /dev/null \
+      -o "-p $pg_port -c listen_addresses=127.0.0.1 -c unix_socket_directories= -c client_min_messages=warning" ||
+    { cat "$data/pg.log" >&2; return 1; }
+  for build in ruby unsigned signed; do
+    "$pg_bin/createdb" -h 127.0.0.1 -p "$pg_port" -U cycle "$build"
+  done
+  echo "postgres://cycle@127.0.0.1:$pg_port"
+}
+pg_url=$(postgres_url)
+
 check() { # store build command...
   local store=$1 build=$2 args
   shift 2
-  args=("$data/$build")
-  [ "$store" = jobs ] || args=("redis://127.0.0.1:$port/0" "$build")
+  case "$store" in
+    jobs) args=("$data/$build") ;;
+    postgres) args=("$pg_url/$build") ;;
+    kick) args=("redis://127.0.0.1:$port/0" "$build") ;;
+  esac
   "$@" "${args[@]}" | diff "integration/$store.expected" -
   echo "PASS $store ($build)"
 }
@@ -39,9 +66,9 @@ native() { # store build spinel-flags...
   check "$store" "$build" "build/$store-$build"
 }
 
-for store in jobs kick; do
+for store in jobs postgres kick; do
   libs=(-I lib -I "$JOBS_LIB" -I "$SPINOFF_LIB")
-  [ "$store" = jobs ] || libs=(-I lib -I "$KICK_LIB")
+  [ "$store" != kick ] || libs=(-I lib -I "$KICK_LIB")
   check "$store" ruby ruby --enable-frozen-string-literal "${libs[@]}" "integration/$store.rb"
   native "$store" unsigned --no-inline-rbs &
   unsigned=$!

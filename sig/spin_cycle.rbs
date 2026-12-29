@@ -52,6 +52,7 @@ module SpinCycle
   # What Jobs calls on its connection, a Spinoff::Database.
   interface _Database
     def transaction: (?immediate: bool) { () -> untyped } -> untyped
+    def advisory_lock: (String name) -> nil
     def run: (String sql) -> nil
     def single_value: (String sql, Array[untyped] binds) -> untyped
     def write: (String sql, Array[untyped] binds) -> Integer
