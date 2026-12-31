@@ -1,4 +1,3 @@
-# frozen_string_literal: true
 # strict: true
 
 # SpinCycle: one job per interval, whatever restarts or races.
